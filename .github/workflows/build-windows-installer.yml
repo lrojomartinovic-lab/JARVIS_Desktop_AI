@@ -84,7 +84,7 @@ jobs:
       - name: Build NSIS installer
         shell: pwsh
         run: |
-          npm exec --no -- electron-builder --win nsis --x64
+          npm exec --no -- electron-builder --win nsis --x64 --publish never
           $installer = Get-ChildItem "release" -Filter "JARVIS-Setup-*-win-x64.exe" | Select-Object -First 1
           if (!$installer) { throw "JARVIS Windows installer was not produced." }
           $hash = Get-FileHash $installer.FullName -Algorithm SHA256
