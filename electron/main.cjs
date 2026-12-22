@@ -106,7 +106,13 @@ function startEngine() {
     })
     return
   }
-  if (frozenWindows) mkdirSync(cwd, { recursive: true })
+  if (frozenWindows) {
+    mkdirSync(cwd, { recursive: true })
+    const userConfig = join(cwd, '.env')
+    const defaults = join(process.resourcesPath, '.env.example')
+    if (!existsSync(userConfig) && existsSync(defaults))
+      copyFileSync(defaults, userConfig)
+  }
   const proc = spawn(executable, args, {
     cwd,
     windowsHide: true,
