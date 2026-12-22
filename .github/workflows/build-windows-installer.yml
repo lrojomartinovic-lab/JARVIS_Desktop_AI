@@ -1,0 +1,103 @@
+name: Build JARVIS Windows installer
+
+on:
+  push:
+    branches:
+      - build/windows-installer
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-windows-installer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and verify Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements*.txt
+            requirements-build.txt
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Python runtime and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-desktop.txt -r requirements-voice.txt -r requirements-build.txt -r requirements-dev.txt
+          python -m pip check
+
+      - name: Run backend lint and tests
+        shell: pwsh
+        run: |
+          python -m ruff check jarvis tests
+          python -m pytest -q
+
+      - name: Freeze standalone Python backend
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --distpath dist-backend --workpath build/pyinstaller build/windows/JARVISBackend.spec
+          if (!(Test-Path "dist-backend/jarvis-backend/jarvis-backend.exe")) { throw "PyInstaller did not create jarvis-backend.exe" }
+
+      - name: Smoke-test frozen backend
+        shell: pwsh
+        run: |
+          python build/windows/smoke_backend.py
+
+      - name: Install locked Electron dependencies
+        shell: pwsh
+        run: |
+          npm ci --include=dev --no-audit --no-fund
+
+      - name: Type-check and compile HUD
+        shell: pwsh
+        run: |
+          npm run typecheck
+          npm run build
+
+      - name: Install pinned Windows installer builder
+        shell: pwsh
+        run: |
+          npm install --no-save --no-audit --no-fund electron-builder@26.18.1
+          npx --no-install electron-builder --version
+
+      - name: Build NSIS installer
+        shell: pwsh
+        run: |
+          npm exec --no -- electron-builder --win nsis --x64
+          $installer = Get-ChildItem "release" -Filter "JARVIS-Setup-*-win-x64.exe" | Select-Object -First 1
+          if (!$installer) { throw "JARVIS Windows installer was not produced." }
+          $hash = Get-FileHash $installer.FullName -Algorithm SHA256
+          "$($hash.Hash.ToLower())  $($installer.Name)" | Set-Content -Encoding ascii "release/SHA256SUMS.txt"
+          Write-Host "Created $($installer.FullName) ($($installer.Length) bytes)"
+          Write-Host "SHA256 $($hash.Hash)"
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Setup-win-x64
+          path: |
+            release/JARVIS-Setup-*-win-x64.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
