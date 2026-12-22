@@ -10,7 +10,7 @@ const { join } = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { createInterface } = require('node:readline')
 const { spawn } = require('node:child_process')
-const { existsSync } = require('node:fs')
+const { existsSync, mkdirSync } = require('node:fs')
 const WebSocket = require('ws')
 const root = join(__dirname, '..')
 const index = join(root, 'dist', 'index.html')
@@ -91,15 +91,24 @@ function startEngine() {
   if (child || stopping) return
   report({ state: 'starting' })
   failures = 0
-  if (!existsSync(interpreter)) {
+  const frozenWindows = app.isPackaged && process.platform === 'win32'
+  const executable = frozenWindows
+    ? join(process.resourcesPath, 'backend', 'jarvis-backend.exe')
+    : interpreter
+  const args = frozenWindows ? [] : ['-u', '-m', 'jarvis.host']
+  const cwd = frozenWindows ? app.getPath('userData') : root
+  if (!existsSync(executable)) {
     report({
       state: 'error',
-      message: 'Missing .venv. Run the setup script in this project first.',
+      message: frozenWindows
+        ? 'The bundled JARVIS engine is missing. Repair or reinstall JARVIS.'
+        : 'Missing .venv. Run the setup script in this project first.',
     })
     return
   }
-  const proc = spawn(interpreter, ['-u', '-m', 'jarvis.host'], {
-    cwd: root,
+  if (frozenWindows) mkdirSync(cwd, { recursive: true })
+  const proc = spawn(executable, args, {
+    cwd,
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
     env: { ...process.env, PYTHONUTF8: '1' },
