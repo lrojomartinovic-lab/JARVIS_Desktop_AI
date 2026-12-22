@@ -119,9 +119,9 @@ def test_camera_worker_to_websocket(client, monkeypatch):
 
     camera = FakeCamera()
     fake = SimpleNamespace(
-        VideoCapture=lambda i: camera,
+        VideoCapture=lambda *args: camera,
         flip=lambda frame, n: frame,
-        CAP_PROP_FRAME_WIDTH=3,
+        CAP_DSHOW=700,\n        CAP_MSMF=1400,\n        CAP_PROP_FRAME_WIDTH=3,
         CAP_PROP_FRAME_HEIGHT=4,
         CAP_PROP_BUFFERSIZE=38,
     )
